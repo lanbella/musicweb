@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import type { Album } from "@/data/albums";
 import { AlbumForm } from "@/components/AlbumForm";
+import { useAlbums } from "@/lib/albums-context";
 
 type Props = {
   open: boolean;
@@ -21,6 +22,8 @@ export function AlbumFormModal({
   onSave,
   onDelete,
 }: Props) {
+  const { cloudEnabled } = useAlbums();
+
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
@@ -56,7 +59,9 @@ export function AlbumFormModal({
           {mode === "create" ? "添加唱片" : "编辑唱片"}
         </h2>
         <p className="mt-1 text-xs text-stone-500">
-          修改会保存在本机浏览器；换电脑或清除站点数据后需重新填写。
+          {cloudEnabled
+            ? "保存后将同步到云端，访客会看到更新后的列表（若配置了管理员密钥，需在横幅处填写后才能写入）。"
+            : "当前未配置云端：修改仅保存在本机浏览器。"}
         </p>
         <div className="mt-6">
           <AlbumForm

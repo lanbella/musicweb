@@ -13,7 +13,7 @@ export function AlbumDetailClient() {
   const raw = params.id;
   const id = typeof raw === "string" ? raw : Array.isArray(raw) ? raw[0] : "";
   const router = useRouter();
-  const { getById, hydrated, updateAlbum, deleteAlbum } = useAlbums();
+  const { getById, hydrated, updateAlbum, deleteAlbum, cloudEnabled } = useAlbums();
   const album = id ? getById(id) : undefined;
   const [editing, setEditing] = useState(false);
 
@@ -79,7 +79,9 @@ export function AlbumDetailClient() {
 
           <h1 className="mt-10 font-display text-2xl text-stone-100">编辑唱片</h1>
           <p className="mt-1 text-xs text-stone-500">
-            保存后写入本机浏览器。删除后将返回首页。
+            {cloudEnabled
+              ? "保存后会同步到云端。删除后将返回首页。"
+              : "保存后写入本机浏览器。删除后将返回首页。"}
           </p>
 
           <div className="mt-8 rounded-2xl border border-groove bg-ink-900/90 p-6">
