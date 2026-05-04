@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Noto_Sans_SC, Noto_Serif_SC } from "next/font/google";
+import { AlbumsProvider } from "@/lib/albums-context";
 import "./globals.css";
 
 const display = Noto_Serif_SC({
@@ -32,7 +33,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-Hans" className={`${display.variable} ${sans.variable}`}>
-      <body className="font-sans">{children}</body>
+      <body className="font-sans">
+        <AlbumsProvider>{children}</AlbumsProvider>
+      </body>
     </html>
   );
 }

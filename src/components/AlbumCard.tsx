@@ -1,11 +1,31 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { Album } from "@/data/albums";
 
-type Props = { album: Album; index: number };
+type Props = {
+  album: Album;
+  index: number;
+  onEdit?: () => void;
+};
 
-export function AlbumCard({ album, index }: Props) {
+export function AlbumCard({ album, index, onEdit }: Props) {
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-groove/80 bg-ink-900/90 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.65)] backdrop-blur-sm transition duration-500 hover:border-wax-dim/50 hover:shadow-[0_28px_80px_-24px_rgba(201,162,39,0.15)]">
+    <div className="group relative flex flex-col overflow-hidden rounded-2xl border border-groove/80 bg-ink-900/90 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.65)] backdrop-blur-sm transition duration-500 hover:border-wax-dim/50 hover:shadow-[0_28px_80px_-24px_rgba(201,162,39,0.15)]">
+      {onEdit ? (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="absolute right-2 top-2 z-20 rounded-full border border-groove/90 bg-ink-950/90 px-3 py-1 text-xs text-stone-300 backdrop-blur-sm transition hover:border-wax-dim/50 hover:text-wax"
+        >
+          编辑
+        </button>
+      ) : null}
+    <Link
+      href={`/album/${album.id}`}
+      aria-label={`查看《${album.title}》详情`}
+      className="flex flex-1 flex-col outline-none ring-wax/40 transition duration-500 focus-visible:ring-2"
+    >
+    <article className="flex flex-1 flex-col">
       <div
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100"
         style={{
@@ -64,5 +84,7 @@ export function AlbumCard({ album, index }: Props) {
         />
       </div>
     </article>
+    </Link>
+    </div>
   );
 }

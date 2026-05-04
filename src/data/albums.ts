@@ -14,9 +14,10 @@ export type Album = {
 };
 
 /**
- * 在此数组里增删改你的唱片。封面建议使用正方形图（Unsplash 等外链需在 next.config 里加入域名）。
+ * 首次访问站点时的默认唱片列表；在页面里修改后的数据会保存在浏览器本地。
+ * 封面建议使用正方形图（Unsplash 等外链需在 next.config 里加入域名）。
  */
-export const albums: Album[] = [
+export const defaultAlbums: Album[] = [
   {
     id: "1",
     title: "Blue Train",
@@ -96,3 +97,6 @@ export const albums: Album[] = [
     accent: "#9d8b6f",
   },
 ];
+
+/** @deprecated 使用 useAlbums().albums */
+export const albums = defaultAlbums;
