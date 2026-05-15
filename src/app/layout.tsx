@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Noto_Sans_SC, Noto_Serif_SC } from "next/font/google";
-import { SyncBanner } from "@/components/SyncBanner";
+import { AdminBar } from "@/components/AdminBar";
 import { AlbumsProvider } from "@/lib/albums-context";
 import "./globals.css";
 
@@ -36,7 +36,7 @@ export default function RootLayout({
     <html lang="zh-Hans" className={`${display.variable} ${sans.variable}`}>
       <body className="font-sans">
         <AlbumsProvider>
-          <SyncBanner />
+          <AdminBar />
           {children}
         </AlbumsProvider>
       </body>

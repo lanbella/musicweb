@@ -13,7 +13,7 @@ export function AlbumDetailClient() {
   const raw = params.id;
   const id = typeof raw === "string" ? raw : Array.isArray(raw) ? raw[0] : "";
   const router = useRouter();
-  const { getById, hydrated, updateAlbum, deleteAlbum, cloudEnabled } = useAlbums();
+  const { getById, hydrated, updateAlbum, deleteAlbum, cloudEnabled, canEdit } = useAlbums();
   const album = id ? getById(id) : undefined;
   const [editing, setEditing] = useState(false);
 
@@ -51,7 +51,7 @@ export function AlbumDetailClient() {
     );
   }
 
-  if (editing) {
+  if (editing && canEdit) {
     return (
       <div className="relative min-h-screen overflow-hidden">
         <div
@@ -145,13 +145,15 @@ export function AlbumDetailClient() {
             </span>
             返回唱片柜
           </Link>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="rounded-full border border-groove bg-ink-900/80 px-4 py-2 text-sm text-stone-300 transition hover:border-wax-dim/50 hover:text-wax"
-          >
-            编辑此页
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="rounded-full border border-groove bg-ink-900/80 px-4 py-2 text-sm text-stone-300 transition hover:border-wax-dim/50 hover:text-wax"
+            >
+              编辑此页
+            </button>
+          ) : null}
         </nav>
 
         <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,320px)_1fr] lg:items-start lg:gap-12">

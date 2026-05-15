@@ -41,15 +41,26 @@ function persist(next: Album[]) {
   }
 }
 
-type SyncError = "auth" | "network" | null;
+function readAdminSecret(): string | null {
+  if (typeof window === "undefined") return null;
+  const s = sessionStorage.getItem(ADMIN_SECRET_SESSION_KEY);
+  return s?.trim() ? s.trim() : null;
+}
+
+type SyncError = "auth" | "network" | "admin_not_configured" | null;
 
 type AlbumsContextValue = {
   albums: Album[];
   hydrated: boolean;
-  /** 已连接 Upstash，保存会同步到云端 */
   cloudEnabled: boolean;
+  /** 云端模式下为 true：访客只读，需管理员登录才能改 */
+  adminRequired: boolean;
+  isAdmin: boolean;
+  canEdit: boolean;
   lastSyncError: SyncError;
-  saveAdminSecretAndRetry: (secret: string) => Promise<void>;
+  loginAsAdmin: (secret: string) => Promise<boolean>;
+  logoutAdmin: () => void;
+  saveAdminSecretAndRetry: (secret: string) => Promise<boolean>;
   dismissSyncError: () => void;
   addAlbum: (draft: Omit<Album, "id">) => void;
   updateAlbum: (album: Album) => void;
@@ -64,6 +75,8 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
   const [albums, setAlbums] = useState<Album[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [cloudEnabled, setCloudEnabled] = useState(false);
+  const [adminRequired, setAdminRequired] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [lastSyncError, setLastSyncError] = useState<SyncError>(null);
 
   const albumsRef = useRef<Album[]>([]);
@@ -76,25 +89,54 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
     cloudRef.current = cloudEnabled;
   }, [cloudEnabled]);
 
+  const adminRequiredRef = useRef(false);
+  useEffect(() => {
+    adminRequiredRef.current = adminRequired;
+  }, [adminRequired]);
+
+  const isAdminRef = useRef(false);
+  useEffect(() => {
+    isAdminRef.current = isAdmin;
+  }, [isAdmin]);
+
+  const authHeaders = useCallback((): Record<string, string> => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    const secret = readAdminSecret();
+    if (secret) {
+      headers.Authorization = `Bearer ${secret}`;
+    }
+    return headers;
+  }, []);
+
   const syncPut = useCallback(async (next: Album[]): Promise<boolean> => {
     if (!cloudRef.current) return true;
+    if (adminRequiredRef.current && !isAdminRef.current) {
+      setLastSyncError("auth");
+      return false;
+    }
     try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (typeof window !== "undefined") {
-        const secret = sessionStorage.getItem(ADMIN_SECRET_SESSION_KEY);
-        if (secret) {
-          headers.Authorization = `Bearer ${secret}`;
-        }
-      }
       const res = await fetch("/api/albums", {
         method: "PUT",
-        headers,
+        headers: authHeaders(),
         body: JSON.stringify({ albums: next }),
       });
       if (res.status === 401) {
         setLastSyncError("auth");
+        setIsAdmin(false);
+        if (typeof window !== "undefined") {
+          sessionStorage.removeItem(ADMIN_SECRET_SESSION_KEY);
+        }
+        return false;
+      }
+      if (res.status === 503) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (data.error === "ADMIN_NOT_CONFIGURED") {
+          setLastSyncError("admin_not_configured");
+        } else {
+          setLastSyncError("network");
+        }
         return false;
       }
       if (!res.ok) {
@@ -107,6 +149,47 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
       setLastSyncError("network");
       return false;
     }
+  }, [authHeaders]);
+
+  const verifyAdminSecret = useCallback(async (secret: string): Promise<boolean> => {
+    try {
+      const res = await fetch("/api/albums/verify", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secret.trim()}`,
+        },
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const loginAsAdmin = useCallback(
+    async (secret: string): Promise<boolean> => {
+      const trimmed = secret.trim();
+      if (!trimmed) return false;
+
+      if (cloudRef.current || adminRequiredRef.current) {
+        const ok = await verifyAdminSecret(trimmed);
+        if (!ok) return false;
+      }
+
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(ADMIN_SECRET_SESSION_KEY, trimmed);
+      }
+      setIsAdmin(true);
+      setLastSyncError(null);
+      return true;
+    },
+    [verifyAdminSecret],
+  );
+
+  const logoutAdmin = useCallback(() => {
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem(ADMIN_SECRET_SESSION_KEY);
+    }
+    setIsAdmin(false);
   }, []);
 
   useEffect(() => {
@@ -118,15 +201,29 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
         const data = (await res.json()) as {
           albums?: Album[];
           cloud?: boolean;
+          adminRequired?: boolean;
         };
 
         if (cancelled) return;
 
-        if (data.cloud && Array.isArray(data.albums)) {
+        const cloud = Boolean(data.cloud);
+        const requireAdmin = Boolean(data.adminRequired);
+        setCloudEnabled(cloud);
+        setAdminRequired(requireAdmin);
+
+        if (cloud && Array.isArray(data.albums)) {
           setAlbums(data.albums);
           persist(data.albums);
-          setCloudEnabled(true);
           setHydrated(true);
+
+          const stored = readAdminSecret();
+          if (stored) {
+            const ok = await verifyAdminSecret(stored);
+            if (!cancelled) setIsAdmin(ok);
+            if (!ok && typeof window !== "undefined") {
+              sessionStorage.removeItem(ADMIN_SECRET_SESSION_KEY);
+            }
+          }
           return;
         }
 
@@ -136,7 +233,6 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
           const parsed = parseAlbums(raw);
           if (parsed) {
             setAlbums(parsed);
-            setCloudEnabled(false);
             setHydrated(true);
             return;
           }
@@ -144,7 +240,6 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
 
         const fallback = Array.isArray(data.albums) ? data.albums : defaultAlbums;
         setAlbums(fallback);
-        setCloudEnabled(false);
         setHydrated(true);
       } catch {
         if (cancelled) return;
@@ -154,13 +249,11 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
           const parsed = parseAlbums(raw);
           if (parsed) {
             setAlbums(parsed);
-            setCloudEnabled(false);
             setHydrated(true);
             return;
           }
         }
         setAlbums(defaultAlbums);
-        setCloudEnabled(false);
         setHydrated(true);
       }
     }
@@ -169,10 +262,13 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [verifyAdminSecret]);
+
+  const canEdit = !adminRequired || isAdmin;
 
   const addAlbum = useCallback(
     (draft: Omit<Album, "id">) => {
+      if (!canEdit && adminRequired) return;
       const album: Album = {
         ...draft,
         id: newId(),
@@ -186,11 +282,12 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
         return next;
       });
     },
-    [syncPut],
+    [canEdit, adminRequired, syncPut],
   );
 
   const updateAlbum = useCallback(
     (album: Album) => {
+      if (!canEdit && adminRequired) return;
       const normalized: Album = {
         ...album,
         label: album.label?.trim() ? album.label.trim() : undefined,
@@ -203,11 +300,12 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
         return next;
       });
     },
-    [syncPut],
+    [canEdit, adminRequired, syncPut],
   );
 
   const deleteAlbum = useCallback(
     (id: string) => {
+      if (!canEdit && adminRequired) return;
       setAlbums((prev) => {
         const next = prev.filter((a) => a.id !== id);
         persist(next);
@@ -215,25 +313,24 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
         return next;
       });
     },
-    [syncPut],
+    [canEdit, adminRequired, syncPut],
   );
 
   const resetToDefaults = useCallback(() => {
+    if (!canEdit && adminRequired) return;
     const next = [...defaultAlbums];
     setAlbums(next);
     persist(next);
     void syncPut(next);
-  }, [syncPut]);
+  }, [canEdit, adminRequired, syncPut]);
 
   const saveAdminSecretAndRetry = useCallback(
-    async (secret: string) => {
-      const trimmed = secret.trim();
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem(ADMIN_SECRET_SESSION_KEY, trimmed);
-      }
-      await syncPut(albumsRef.current);
+    async (secret: string): Promise<boolean> => {
+      const ok = await loginAsAdmin(secret);
+      if (!ok) return false;
+      return syncPut(albumsRef.current);
     },
-    [syncPut],
+    [loginAsAdmin, syncPut],
   );
 
   const dismissSyncError = useCallback(() => {
@@ -250,7 +347,12 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
       albums,
       hydrated,
       cloudEnabled,
+      adminRequired,
+      isAdmin,
+      canEdit,
       lastSyncError,
+      loginAsAdmin,
+      logoutAdmin,
       saveAdminSecretAndRetry,
       dismissSyncError,
       addAlbum,
@@ -263,7 +365,12 @@ export function AlbumsProvider({ children }: { children: ReactNode }) {
       albums,
       hydrated,
       cloudEnabled,
+      adminRequired,
+      isAdmin,
+      canEdit,
       lastSyncError,
+      loginAsAdmin,
+      logoutAdmin,
       saveAdminSecretAndRetry,
       dismissSyncError,
       addAlbum,

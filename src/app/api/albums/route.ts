@@ -46,8 +46,13 @@ function parseStored(raw: unknown): Album[] | null {
 /** 读取列表：未配置 Redis 时返回本地默认数据（与旧行为兼容） */
 export async function GET() {
   const redis = getRedis();
+
   if (!redis) {
-    return NextResponse.json({ albums: defaultAlbums, cloud: false });
+    return NextResponse.json({
+      albums: defaultAlbums,
+      cloud: false,
+      adminRequired: false,
+    });
   }
 
   const raw = await redis.get(KV_KEY);
@@ -58,11 +63,16 @@ export async function GET() {
     return NextResponse.json({
       albums: defaultAlbums,
       cloud: true,
+      adminRequired: true,
       seeded: true,
     });
   }
 
-  return NextResponse.json({ albums: parsed, cloud: true });
+  return NextResponse.json({
+    albums: parsed,
+    cloud: true,
+    adminRequired: true,
+  });
 }
 
 /** 覆盖保存整张列表；需在 Vercel 配置 Upstash 环境变量 */
@@ -79,11 +89,19 @@ export async function PUT(request: Request) {
   }
 
   const admin = process.env.ALBUM_ADMIN_SECRET;
-  if (admin) {
-    const auth = request.headers.get("authorization");
-    if (auth !== `Bearer ${admin}`) {
-      return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
-    }
+  if (!admin) {
+    return NextResponse.json(
+      {
+        error: "ADMIN_NOT_CONFIGURED",
+        message: "请在 Vercel 配置 ALBUM_ADMIN_SECRET 后才能保存到云端。",
+      },
+      { status: 503 },
+    );
+  }
+
+  const auth = request.headers.get("authorization");
+  if (auth !== `Bearer ${admin}`) {
+    return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   }
 
   let body: unknown;
