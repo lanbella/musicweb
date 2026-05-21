@@ -11,7 +11,7 @@ function BarShell({
   className?: string;
 }) {
   return (
-    <div className={`relative z-40 border-b px-4 py-3 ${className ?? ""}`}>
+    <div className={`relative z-40 border-t px-4 py-3 ${className ?? ""}`}>
       <div className="mx-auto max-w-6xl">{children}</div>
     </div>
   );
@@ -212,14 +212,15 @@ export function AdminBar() {
   if (adminRequired && !canEdit) {
     return (
       <BarShell className="border-groove bg-ink-900/95 text-stone-400">
-        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm">访客浏览模式 · 仅站主可编辑内容</p>
+        <div className="flex w-full justify-center sm:justify-end">
           <button
             type="button"
             onClick={() => setLoginOpen(true)}
-            className="rounded-full border border-wax/30 bg-wax/10 px-4 py-1.5 text-xs text-wax transition hover:bg-wax/20"
+            aria-label="管理员登录"
+            title="管理员登录"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-wax/30 bg-wax/10 text-lg text-wax transition hover:bg-wax/20"
           >
-            管理员登录
+            ♥
           </button>
         </div>
       </BarShell>

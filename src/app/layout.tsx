@@ -36,8 +36,8 @@ export default function RootLayout({
     <html lang="zh-Hans" className={`${display.variable} ${sans.variable}`}>
       <body className="font-sans">
         <AlbumsProvider>
-          <AdminBar />
           {children}
+          <AdminBar />
         </AlbumsProvider>
       </body>
     </html>
